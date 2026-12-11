@@ -192,7 +192,9 @@ class PostgresVDB:
 
         self._engine: Optional[PGEngine] = None
         self._store: Optional[PGVectorStore] = None
-        self.vector_size: Optional[int] = kwargs.get("vector_size", 2048)
+        self.vector_size: Optional[int] = kwargs.get(
+            "vector_size", int(os.environ.get("EMBED_DIMENSIONS", "2048"))
+        )
 
     # ------------------------------------------------------------------
     # Engine / store lifecycle

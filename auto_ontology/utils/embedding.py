@@ -50,7 +50,7 @@ InputType = Literal["passage", "query"]
 # honour ``input_type`` get slightly worse with the prefix added on top. Only
 # the inference-api nvfp4 deployment drops it: the hosted
 # ``nvidia/nemotron-3.5-embed-1b`` on build.nvidia.com honours ``input_type``.
-_TEXT_PREFIXED_MODELS = ("nemotron-3.5-embed-1b-nvfp4",)
+_TEXT_PREFIXED_MODELS = ("nemotron-3.5-embed-1b-nvfp4", "embeddinggemma")
 
 # Per-request retries inside the client, for 408/409/429/5xx and dropped
 # connections. They back off for seconds; the chunk-level retry below is the
