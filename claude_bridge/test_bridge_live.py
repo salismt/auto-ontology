@@ -43,8 +43,8 @@ def test_structured_output_on_haiku():
         [
             SystemMessage("Describe the database column in one sentence."),
             HumanMessage(
-                "Table block_entries, column list_type, values: block, allow. "
-                "Rows with block stop a key; rows with allow exempt it."
+                "Table orders, column status, values: open, shipped. "
+                "Open orders wait for stock; shipped orders have left the warehouse."
             ),
         ],
         ColumnDescription,
@@ -71,17 +71,17 @@ def test_tool_loop_on_sonnet():
     llm = client("openai/claude-sonnet-5-5").bind_tools(tools)
     question = [
         SystemMessage(
-            "Table block_entries(key text, list_type text, note text). "
-            "list_type is 'block' or 'allow'. Use run_sql, then answer."
+            "Table orders(id text, status text, note text). "
+            "status is 'open' or 'shipped'. Use run_sql, then answer."
         ),
-        HumanMessage("Which keys are blocked? Put each SQL clause on its own line."),
+        HumanMessage("Which orders are open? Put each SQL clause on its own line."),
     ]
     t = time.time()
     first = llm.invoke(question)
     sql = first.tool_calls[0]["args"]["sql"]
     print(f"\nturn 1 ({time.time() - t:.1f}s) sql:\n{sql}")
     assert first.tool_calls[0]["name"] == "run_sql"
-    assert "\n" in sql and "list_type" in sql and "'block'" in sql
+    assert "\n" in sql and "status" in sql and "'open'" in sql
 
     t = time.time()
     second = llm.invoke(
@@ -89,11 +89,11 @@ def test_tool_loop_on_sonnet():
             *question,
             first,
             ToolMessage(
-                "key\n198.51.100.7\n203.0.113.9",
+                "id\nA-1001\nA-1002",
                 tool_call_id=first.tool_calls[0]["id"],
             ),
         ]
     )
     print(f"turn 2 ({time.time() - t:.1f}s): {second.content!r}")
     assert not second.tool_calls
-    assert "198.51.100.7" in second.content and "203.0.113.9" in second.content
+    assert "A-1001" in second.content and "A-1002" in second.content

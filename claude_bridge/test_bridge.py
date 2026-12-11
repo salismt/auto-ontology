@@ -18,7 +18,7 @@ from auto_ontology.utils.llm_invoke import (
 from claude_bridge import bridge
 
 KEY = "test-key"
-SQL = "SELECT key\nFROM block_entries\nWHERE list_type = 'block'\n  AND note = 'it''s \"quoted\"'"
+SQL = "SELECT id\nFROM orders\nWHERE status = 'open'\n  AND note = 'it''s \"quoted\"'"
 
 
 class TermName(StrictLLMOutputModel):
@@ -71,7 +71,7 @@ def test_structured_output_round_trip(server):
 
     out = invoke_with_structured_output(
         client(url),
-        [SystemMessage("Name the term."), HumanMessage("table block_entries")],
+        [SystemMessage("Name the term."), HumanMessage("table orders")],
         TermName,
     )
 
