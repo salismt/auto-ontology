@@ -69,6 +69,8 @@ pgAdmin is off in this profile. Start it with `--profile admin` when you need it
 - Each request is stateless: the conversation, including earlier tool calls and tool
   results, is rendered into one prompt. With `tools`, Claude answers with JSON constrained by
   a schema built from those tools, and the bridge returns it as OpenAI `tool_calls`.
+- With `tools`, a reply must call one unless the request sends `tool_choice: "auto"`.
+  Auto Ontology sends no `tool_choice` for Claude and its SQL agent gives up on text replies.
 - Claude Code's own tools, user settings, hooks, plugins and MCP servers are off. The bridge
   refuses a request if any tool other than the SDK's `StructuredOutput` is live. It runs in
   an empty temporary folder.
