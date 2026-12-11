@@ -141,6 +141,11 @@ holding a stale session cookie. Clear site data for `localhost:3000` and sign in
 again. For other setup failures, see the
 [setup skill's troubleshooting guide](./skills/nvidia-ontology-setup/references/troubleshooting.md).
 
+## Run on a laptop
+
+To run every model on one machine (Ollama embeddings, a llama.cpp reranker, and Claude
+through your own login or an API key), see [docs/laptop.md](./docs/laptop.md).
+
 ## How it works
 
 Auto Ontology works in two stages: it generates an ontology that people
