@@ -1,0 +1,16 @@
+# Laptop profile. Add it to docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.laptop.yml up -d
+# Every model runs on the host (Ollama, llama.cpp, claude_bridge), where it can
+# use the GPU and your Claude login; containers reach them at host.docker.internal.
+# See docs/laptop.md.
+services:
+  auto-ontology:
+    extra_hosts: ["host.docker.internal:host-gateway"]
+  ingestion-service:
+    extra_hosts: ["host.docker.internal:host-gateway"]
+  auto-ontology-frontend:
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  # pgAdmin is optional on a laptop: start it with --profile admin.
+  pgadmin:
+    profiles: ["admin"]

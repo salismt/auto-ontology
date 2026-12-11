@@ -94,3 +94,6 @@ helm.sh
 /temp.txt
 /vectors_wiki.py
 /vectors_wiki_load.py
+
+# Local model files for docker-compose.laptop.yml
+models/

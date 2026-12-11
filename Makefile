@@ -64,6 +64,13 @@ help:
 	@echo "  make migrate-check       Fail if the schema has drifted from the metadata"
 	@echo "  make migrate-revision m=\"...\"  Autogenerate a revision from auto_ontology/dal/schema.py"
 	@echo
+	@echo "Laptop targets (docs/laptop.md): models on the host, Claude via your login:"
+	@echo "  make laptop-models       Pull the embedding model, download the reranker"
+	@echo "  make reranker            Run the reranker on the host (foreground)"
+	@echo "  make bridge              Run claude_bridge on the host (foreground)"
+	@echo "  make laptop-up           Check the three model servers, then start the stack"
+	@echo "  make laptop-down         Stop the stack"
+	@echo
 	@echo "Required for publish*: REGISTRY=nvcr.io/<org>/<team>"
 	@echo "Current REGISTRY=$(REGISTRY) TAG=$(TAG)"
 
@@ -129,3 +136,41 @@ migrate-revision:
 .PHONY: migrate migrate-check migrate-revision
 
 
+
+# ---------------------------------------------------------------------------
+# Laptop profile (docs/laptop.md): Ollama embeddings, llama.cpp reranker and
+# claude_bridge run on the host; the stack runs in containers.
+# ---------------------------------------------------------------------------
+LAPTOP       := docker compose -f docker-compose.yml -f docker-compose.laptop.yml
+EMBED_OLLAMA := embeddinggemma-2:270m-q8_0-text
+RERANK_GGUF  := models/qwen3-reranker-0.6b-q8_0.gguf
+RERANK_URL   := https://huggingface.co/ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF/resolve/main/qwen3-reranker-0.6b-q8_0.gguf
+ENV_VAL       = $(shell grep -E '^$(1)=' .env | tail -1 | cut -d= -f2-)
+
+laptop-models: $(RERANK_GGUF)
+	ollama pull $(EMBED_OLLAMA)
+
+$(RERANK_GGUF):
+	mkdir -p models && curl -fL -o $@ $(RERANK_URL)
+
+reranker: $(RERANK_GGUF)
+	llama-server -m $(RERANK_GGUF) --reranking --host 127.0.0.1 --port 8090 -c 4096 -ub 4096
+
+# The bridge key and concurrency come from .env, so the stack and the bridge agree.
+bridge:
+	BRIDGE_API_KEY='$(call ENV_VAL,REASONING_API_KEY)' \
+	BRIDGE_CONCURRENCY='$(or $(call ENV_VAL,SEMANTIC_LLM_MAX_INFLIGHT),3)' \
+	uv run claude_bridge/bridge.py
+
+laptop-check:
+	@curl -sf localhost:11434/api/version >/dev/null || { echo "Ollama is not running"; exit 1; }
+	@curl -sf localhost:8090/health >/dev/null || { echo "Reranker is not running: make reranker"; exit 1; }
+	@curl -sf localhost:4010/health >/dev/null || { echo "Bridge is not running: make bridge"; exit 1; }
+
+laptop-up: laptop-check
+	$(LAPTOP) up -d --build
+
+laptop-down:
+	$(LAPTOP) down
+
+.PHONY: laptop-models reranker bridge laptop-check laptop-up laptop-down
