@@ -77,6 +77,7 @@ def test_structured_output_round_trip(server):
 
     assert out == TermName(name="Block Entry", synonyms=["blocklist"])
     assert calls[0]["model"] == "claude-sonnet-5-5"
+    assert calls[0]["schema"]["properties"]["tool_calls"]["minItems"] == 1
     assert "Name the term." in calls[0]["system"]
     variant = calls[0]["schema"]["properties"]["tool_calls"]["items"]["anyOf"][0]
     assert variant["properties"]["name"] == {"const": "TermName"}
@@ -148,3 +149,41 @@ def test_claude_errors_are_not_200(server, monkeypatch):
     monkeypatch.setattr(bridge, "call_claude", boom)
     with pytest.raises(Exception, match="429|usage limit"):
         client(url).invoke([HumanMessage("hi")])
+
+
+def _tool(name):
+    return {
+        "type": "function",
+        "function": {"name": name, "parameters": {"type": "object"}},
+    }
+
+
+def test_structured_output_requires_exactly_one_call():
+    # One tool + parallel_tool_calls=false is LangChain's structured-output request
+    # (Auto Ontology drops tool_choice for Claude). An empty list must be impossible,
+    # or the parser returns None and the caller gets nothing.
+    calls = bridge.tool_schema([_tool("Terms")], None, False)["properties"][
+        "tool_calls"
+    ]
+    assert calls["minItems"] == 1 and calls["maxItems"] == 1
+
+
+def test_one_tool_agent_loop_may_answer_in_text():
+    calls = bridge.tool_schema([_tool("run_sql")])["properties"]["tool_calls"]
+    assert "minItems" not in calls and "maxItems" not in calls
+
+
+def test_several_tools_allow_no_call():
+    schema = bridge.tool_schema([_tool("retrieve"), _tool("run_sql")])
+    assert "minItems" not in schema["properties"]["tool_calls"]
+
+
+def test_forced_tool_narrows_the_schema():
+    choice = {"type": "function", "function": {"name": "run_sql"}}
+    calls = bridge.tool_schema([_tool("retrieve"), _tool("run_sql")], choice)[
+        "properties"
+    ]["tool_calls"]
+    assert calls["minItems"] == 1
+    assert [v["properties"]["name"]["const"] for v in calls["items"]["anyOf"]] == [
+        "run_sql"
+    ]

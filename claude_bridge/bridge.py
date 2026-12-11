@@ -95,8 +95,44 @@ def render(messages: list[dict[str, Any]]) -> tuple[str, str]:
     return "\n\n".join(system), "\n\n".join(turns)
 
 
-def tool_schema(tools: list[dict[str, Any]]) -> dict[str, Any]:
-    """JSON schema for a reply that is text and/or calls to the given tools."""
+def forced_tool(tool_choice: Any) -> str | None:
+    if isinstance(tool_choice, dict):
+        return tool_choice.get("function", {}).get("name")
+    return None
+
+
+def call_required(
+    tools: list[dict[str, Any]], tool_choice: Any, parallel_tool_calls: Any = None
+) -> bool:
+    """Whether the reply must call a tool.
+
+    True when a tool is forced or ``tool_choice`` is "required", and when one tool
+    is offered with ``parallel_tool_calls: false``. That last pair is what
+    LangChain's ``with_structured_output(method="function_calling")`` sends; Auto
+    Ontology also drops ``tool_choice`` for Claude (llm_invoke.py), so it is the
+    only signal left. A plain one-tool agent loop sends neither and may answer
+    in text.
+    """
+    return (
+        bool(forced_tool(tool_choice))
+        or tool_choice in ("required", "any")
+        or (len(tools) == 1 and parallel_tool_calls is False)
+    )
+
+
+def tool_schema(
+    tools: list[dict[str, Any]],
+    tool_choice: Any = None,
+    parallel_tool_calls: Any = None,
+) -> dict[str, Any]:
+    """JSON schema for a reply that is text and/or calls to the given tools.
+
+    The constraint, not the prompt, enforces the call rules: ``minItems: 1`` when
+    a call is required, ``maxItems: 1`` when parallel calls are off.
+    """
+    forced = forced_tool(tool_choice)
+    if forced:
+        tools = [t for t in tools if t["function"]["name"] == forced] or tools
     variants = [
         {
             "type": "object",
@@ -109,32 +145,39 @@ def tool_schema(tools: list[dict[str, Any]]) -> dict[str, Any]:
         }
         for t in tools
     ]
+    calls: dict[str, Any] = {"type": "array", "items": {"anyOf": variants}}
+    if call_required(tools, tool_choice, parallel_tool_calls):
+        calls["minItems"] = 1
+    if parallel_tool_calls is False:
+        calls["maxItems"] = 1
     return {
         "type": "object",
         "properties": {
             "content": {"type": "string"},
-            "tool_calls": {"type": "array", "items": {"anyOf": variants}},
+            "tool_calls": calls,
         },
         "required": ["content", "tool_calls"],
         "additionalProperties": False,
     }
 
 
-def tool_instructions(tools: list[dict[str, Any]], tool_choice: Any) -> str:
+def tool_instructions(
+    tools: list[dict[str, Any]], tool_choice: Any, parallel_tool_calls: Any = None
+) -> str:
     lines = [
         "You can call these tools. Reply with JSON: `content` holds any text "
-        "for the user, `tool_calls` lists the calls to make now (empty if none)."
+        "for the user, `tool_calls` lists the calls to make now."
     ]
     for t in tools:
         f = t["function"]
         lines.append(f"- {f['name']}: {f.get('description', '').strip()}")
-    forced = isinstance(tool_choice, dict) and tool_choice.get("function", {}).get(
-        "name"
-    )
+    forced = forced_tool(tool_choice)
     if forced:
         lines.append(f"You must call `{forced}`.")
-    elif tool_choice in ("required", "any"):
-        lines.append("You must call at least one tool.")
+    elif call_required(tools, tool_choice, parallel_tool_calls):
+        lines.append("You must call a tool.")
+    else:
+        lines.append("Leave `tool_calls` empty when no call is needed.")
     return "\n".join(lines)
 
 
@@ -232,10 +275,11 @@ def complete(body: dict[str, Any]) -> dict[str, Any]:
     system, prompt = render(messages)
     schema = None
     if tools and body.get("tool_choice") != "none":
+        choice, parallel = body.get("tool_choice"), body.get("parallel_tool_calls")
         system = (system + "\n\n" if system else "") + tool_instructions(
-            tools, body.get("tool_choice")
+            tools, choice, parallel
         )
-        schema = tool_schema(tools)
+        schema = tool_schema(tools, choice, parallel)
     model = model_name(body.get("model", ""))
 
     with _slots:
