@@ -207,7 +207,7 @@ def call_claude(
         mcp_servers={},
         plugins=[],
         cwd=_workdir,
-        max_turns=3,
+        max_turns=6,  # each failed structured-output check uses a turn
         permission_mode="default",
         output_format={"type": "json_schema", "schema": schema} if schema else None,
     )
@@ -230,7 +230,10 @@ def call_claude(
                     raise BridgeError(500, f"refusing: live tools {sorted(live)}")
             if isinstance(m, ResultMessage):
                 if m.is_error:
-                    raise BridgeError(_status_for(str(m.result)), str(m.result))
+                    # result is empty for errors such as max turns; name the subtype.
+                    msg = m.result or f"Claude run ended with {m.subtype}"
+                    print(f"claude error: {msg} (turns {m.num_turns})", flush=True)
+                    raise BridgeError(_status_for(msg), msg)
                 u = m.usage or {}
                 usage = {
                     "prompt_tokens": int(u.get("input_tokens", 0))
