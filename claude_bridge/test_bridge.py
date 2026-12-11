@@ -168,13 +168,16 @@ def test_structured_output_requires_exactly_one_call():
     assert calls["minItems"] == 1 and calls["maxItems"] == 1
 
 
-def test_one_tool_agent_loop_may_answer_in_text():
-    calls = bridge.tool_schema([_tool("run_sql")])["properties"]["tool_calls"]
-    assert "minItems" not in calls and "maxItems" not in calls
+def test_missing_tool_choice_requires_a_call():
+    # The ReAct loop sends several tools and no tool_choice, and gives up on text.
+    calls = bridge.tool_schema([_tool("retrieve"), _tool("run_sql")])["properties"][
+        "tool_calls"
+    ]
+    assert calls["minItems"] == 1
 
 
-def test_several_tools_allow_no_call():
-    schema = bridge.tool_schema([_tool("retrieve"), _tool("run_sql")])
+def test_auto_allows_a_text_answer():
+    schema = bridge.tool_schema([_tool("retrieve"), _tool("run_sql")], "auto")
     assert "minItems" not in schema["properties"]["tool_calls"]
 
 

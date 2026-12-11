@@ -101,23 +101,17 @@ def forced_tool(tool_choice: Any) -> str | None:
     return None
 
 
-def call_required(
-    tools: list[dict[str, Any]], tool_choice: Any, parallel_tool_calls: Any = None
-) -> bool:
-    """Whether the reply must call a tool.
+def call_required(tool_choice: Any) -> bool:
+    """Whether the reply must call a tool: unless the client sends
+    ``tool_choice: "auto"`` (or "none"), yes.
 
-    True when a tool is forced or ``tool_choice`` is "required", and when one tool
-    is offered with ``parallel_tool_calls: false``. That last pair is what
-    LangChain's ``with_structured_output(method="function_calling")`` sends; Auto
-    Ontology also drops ``tool_choice`` for Claude (llm_invoke.py), so it is the
-    only signal left. A plain one-tool agent loop sends neither and may answer
-    in text.
+    Both Auto Ontology callers want a call every time: structured output, and the
+    text-to-SQL ReAct loop, which treats a text-only turn as stalling and gives up
+    after a few (react/loop.py). Auto Ontology drops ``tool_choice`` for Claude
+    (llm_invoke.py), so a missing ``tool_choice`` must mean "call a tool".
     """
-    return (
-        bool(forced_tool(tool_choice))
-        or tool_choice in ("required", "any")
-        or (len(tools) == 1 and parallel_tool_calls is False)
-    )
+    # ponytail: OpenAI defaults a missing tool_choice to "auto"; send "auto" for that.
+    return tool_choice not in ("auto", "none")
 
 
 def tool_schema(
@@ -146,7 +140,7 @@ def tool_schema(
         for t in tools
     ]
     calls: dict[str, Any] = {"type": "array", "items": {"anyOf": variants}}
-    if call_required(tools, tool_choice, parallel_tool_calls):
+    if call_required(tool_choice):
         calls["minItems"] = 1
     if parallel_tool_calls is False:
         calls["maxItems"] = 1
@@ -174,7 +168,7 @@ def tool_instructions(
     forced = forced_tool(tool_choice)
     if forced:
         lines.append(f"You must call `{forced}`.")
-    elif call_required(tools, tool_choice, parallel_tool_calls):
+    elif call_required(tool_choice):
         lines.append("You must call a tool.")
     else:
         lines.append("Leave `tool_calls` empty when no call is needed.")

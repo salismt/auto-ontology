@@ -68,7 +68,7 @@ def test_tool_loop_on_sonnet():
             },
         }
     ]
-    llm = client("openai/claude-sonnet-5-5").bind_tools(tools)
+    llm = client("openai/claude-sonnet-5-5").bind_tools(tools, tool_choice="auto")
     question = [
         SystemMessage(
             "Table orders(id text, status text, note text). "
