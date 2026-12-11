@@ -27,6 +27,7 @@ import tempfile
 import threading
 import time
 import uuid
+from contextlib import aclosing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -173,7 +174,13 @@ def call_claude(
             return await _consume()
 
     async def _consume() -> tuple[Any, dict[str, int]]:
-        async for m in query(prompt=prompt, options=options):
+        # aclosing: leaving the loop early (return or raise) must close the
+        # stream here, in this task, so the CLI subprocess is shut down now.
+        async with aclosing(query(prompt=prompt, options=options)) as stream:
+            return await _read(stream)
+
+    async def _read(stream: Any) -> tuple[Any, dict[str, int]]:
+        async for m in stream:
             if isinstance(m, SystemMessage) and m.subtype == "init":
                 live = set(m.data.get("tools") or [])
                 if live - ALLOWED_LIVE_TOOLS or m.data.get("mcp_servers"):

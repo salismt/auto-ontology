@@ -158,7 +158,7 @@ reranker: $(RERANK_GGUF)
 
 # The bridge key and concurrency come from .env, so the stack and the bridge agree.
 bridge:
-	BRIDGE_API_KEY='$(call ENV_VAL,REASONING_API_KEY)' \
+	@BRIDGE_API_KEY='$(call ENV_VAL,REASONING_API_KEY)' \
 	BRIDGE_CONCURRENCY='$(or $(call ENV_VAL,SEMANTIC_LLM_MAX_INFLIGHT),3)' \
 	uv run claude_bridge/bridge.py
 
